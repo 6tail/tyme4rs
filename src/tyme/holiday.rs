@@ -70,22 +70,8 @@ impl LegalHoliday {
         self.work
     }
 
-    pub fn next(&self, n: isize) -> Option<Self> {
-        if n == 0 {
-            return Some(*self);
-        }
-        let year: isize = self.day.get_year();
-        let month: usize = self.day.get_month();
-        let mut data: Vec<String> = vec![];
-        let today: String = format!(
-            "{:0>four$}{:0>two$}{:0>two$}",
-            year,
-            month,
-            self.day.get_day(),
-            four = 4,
-            two = 2
-        );
-        let mut reg: Regex = Regex::new(
+    fn find_data(year: isize) -> Vec<String> {
+        let reg: Regex = Regex::new(
             format!(
                 "{:0>four$}{}",
                 year,
@@ -95,16 +81,31 @@ impl LegalHoliday {
             .as_str(),
         )
         .unwrap();
+        let mut data: Vec<String> = vec![];
         for matcher in reg.find_iter(LEGAL_HOLIDAY_DATA) {
             data.push(matcher.as_str().to_string());
         }
+        data
+    }
 
+    pub fn next(&self, n: isize) -> Option<Self> {
+        let mut y: isize = self.day.get_year();
+        if n == 0 {
+            return Some(*self);
+        }
+        let today: String = format!(
+            "{:0>four$}{:0>two$}{:0>two$}",
+            y,
+            self.day.get_month(),
+            self.day.get_day(),
+            four = 4,
+            two = 2
+        );
+        let mut data: Vec<String> = Self::find_data(y);
         let mut index: isize = -1;
-        let mut size: isize = data.len() as isize;
-        for i in 0..size {
-            let d: String = data.get(i as usize).unwrap().to_string();
-            if d.starts_with(today.as_str()) {
-                index = i;
+        for i in 0..data.len() {
+            if data[i].starts_with(today.as_str()) {
+                index = i as isize;
                 break;
             }
         }
@@ -112,49 +113,27 @@ impl LegalHoliday {
             return None;
         }
         index += n;
-        let mut y: isize = year;
-        if n > 0 {
-            while index >= size {
+        let mut size: isize = data.len() as isize;
+        while index < 0 || index >= size {
+            if index >= size {
                 index -= size;
                 y += 1;
-                data.clear();
-                reg = Regex::new(
-                    format!("{:0>four$}{}", y, r"\d{4}[0-1][0-8][\+|-]\d{2}", four = 4).as_str(),
-                )
-                .unwrap();
-                for matcher in reg.find_iter(LEGAL_HOLIDAY_DATA) {
-                    data.push(matcher.as_str().to_string());
-                }
-                size = data.len() as isize;
-                if size < 1 {
-                    return None;
-                }
-            }
-        } else {
-            while index < 0 {
+            } else {
                 y -= 1;
-                data.clear();
-                reg = Regex::new(
-                    format!("{:0>four$}{}", y, r"\d{4}[0-1][0-8][\+|-]\d{2}", four = 4).as_str(),
-                )
-                .unwrap();
-                for matcher in reg.find_iter(LEGAL_HOLIDAY_DATA) {
-                    data.push(matcher.as_str().to_string());
-                }
-                size = data.len() as isize;
-                if size < 1 {
-                    return None;
-                }
+            }
+            data = Self::find_data(y);
+            size = data.len() as isize;
+            if size < 1 {
+                return None;
+            }
+            if index < 0 {
                 index += size;
             }
         }
-        let d: String = data.get(index as usize).unwrap().to_string();
-        let dy: &str = &d[0..4];
-        let dm: &str = &d[4..6];
-        let dd: &str = &d[6..8];
-        let year: isize = dy.parse().unwrap();
-        let month: usize = dm.parse().unwrap();
-        let day: usize = dd.parse().unwrap();
+        let d: &str = data[index as usize].as_str();
+        let year: isize = d[0..4].parse().unwrap();
+        let month: usize = d[4..6].parse().unwrap();
+        let day: usize = d[6..8].parse().unwrap();
         Self::from_ymd(year, month, day)
     }
 }

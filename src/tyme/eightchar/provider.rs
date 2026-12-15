@@ -2,7 +2,26 @@ use crate::tyme::eightchar::{ChildLimitInfo, EightChar};
 use crate::tyme::lunar::LunarHour;
 use crate::tyme::sixtycycle::SixtyCycleHour;
 use crate::tyme::solar::{SolarMonth, SolarTerm, SolarTime};
+use crate::tyme::unit::SecondUnit;
 use crate::tyme::Tyme;
+
+fn compute_child_limit(birth_time: SolarTime, term: SolarTerm) -> SecondUnit {
+    // 出生时刻和节令时刻相差的分钟数
+    let mut minutes: usize = term
+        .get_julian_day()
+        .get_solar_time()
+        .subtract(birth_time)
+        .unsigned_abs()
+        / 60;
+    let year: usize = minutes / 4320;
+    minutes %= 4320;
+    let month: usize = minutes / 360;
+    minutes %= 360;
+    let day: usize = minutes / 12;
+    minutes %= 12;
+    let hour: usize = minutes * 2;
+    SecondUnit::new(year as isize, month as isize, day as isize, hour, 0, 0)
+}
 
 /// 童限计算接口
 pub trait ChildLimitProvider {
@@ -200,20 +219,16 @@ impl China95ChildLimitProvider {
 
 impl ChildLimitProvider for China95ChildLimitProvider {
     fn get_info(&self, birth_time: SolarTime, term: SolarTerm) -> ChildLimitInfo {
-        // 出生时刻和节令时刻相差的分钟数
-        let mut minutes: usize = term
-            .get_julian_day()
-            .get_solar_time()
-            .subtract(birth_time)
-            .unsigned_abs()
-            / 60;
-        let year: usize = minutes / 4320;
-        minutes %= 4320;
-        let month: usize = minutes / 360;
-        minutes %= 360;
-        let day: usize = minutes / 12;
-
-        self.parent.next(birth_time, year, month, day, 0, 0, 0)
+        let t: SecondUnit = compute_child_limit(birth_time, term);
+        self.parent.next(
+            birth_time,
+            t.get_year() as usize,
+            t.get_month() as usize,
+            t.get_day() as usize,
+            0,
+            0,
+            0,
+        )
     }
 }
 
@@ -304,21 +319,15 @@ impl LunarSect2ChildLimitProvider {
 
 impl ChildLimitProvider for LunarSect2ChildLimitProvider {
     fn get_info(&self, birth_time: SolarTime, term: SolarTerm) -> ChildLimitInfo {
-        // 出生时刻和节令时刻相差的分钟数
-        let mut minutes: usize = term
-            .get_julian_day()
-            .get_solar_time()
-            .subtract(birth_time)
-            .unsigned_abs()
-            / 60;
-        let year: usize = minutes / 4320;
-        minutes %= 4320;
-        let month: usize = minutes / 360;
-        minutes %= 360;
-        let day: usize = minutes / 12;
-        minutes %= 12;
-        let hour: usize = minutes * 2;
-
-        self.parent.next(birth_time, year, month, day, hour, 0, 0)
+        let t: SecondUnit = compute_child_limit(birth_time, term);
+        self.parent.next(
+            birth_time,
+            t.get_year() as usize,
+            t.get_month() as usize,
+            t.get_day() as usize,
+            t.get_hour(),
+            0,
+            0,
+        )
     }
 }

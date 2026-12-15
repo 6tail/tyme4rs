@@ -1,4 +1,5 @@
 use lazy_static::lazy_static;
+use std::collections::HashMap;
 use std::fmt::{Display, Formatter};
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Mutex};
@@ -10,7 +11,7 @@ use crate::tyme::culture::star::six::SixStar;
 use crate::tyme::culture::star::twelve::TwelveStar;
 use crate::tyme::culture::star::twenty_eight::TwentyEightStar;
 use crate::tyme::culture::{
-    Direction, Duty, Element, God, KitchenGodSteed, Phase, PhaseDay, Taboo, Twenty, Week,
+    Direction, Duty, God, KitchenGodSteed, Phase, PhaseDay, Taboo, Twenty, Week,
 };
 use crate::tyme::eightchar::provider::{DefaultEightCharProvider, EightCharProvider};
 use crate::tyme::eightchar::EightChar;
@@ -25,6 +26,7 @@ use crate::tyme::util::ShouXingUtil;
 use crate::tyme::{AbstractCulture, Culture, LoopTyme, Tyme};
 
 lazy_static! {
+    static ref NEW_MOON_CACHE: Mutex<HashMap<isize, Vec<f64>>> = Mutex::new(HashMap::new());
     static ref LEAP_MONTH_YEAR: Vec<Vec<isize>> = {
         let mut list: Vec<Vec<isize>> = vec![];
         let chars: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_@";
@@ -161,7 +163,7 @@ impl LunarYear {
             return 11;
         }
         for i in 0..LEAP_MONTH_YEAR.len() {
-            if LEAP_MONTH_YEAR[i].contains(&year) {
+            if LEAP_MONTH_YEAR[i].binary_search(&year).is_ok() {
                 return i + 1;
             }
         }
@@ -320,14 +322,33 @@ impl LunarMonth {
         self.parent.get_month() as usize
     }
 
-    pub fn get_month_with_leap(&self) -> isize {
+    pub fn get_month_value(&self) -> isize {
         match self.leap {
             false => self.get_month() as isize,
             _ => -(self.get_month() as isize),
         }
     }
 
+    #[deprecated(note = "use get_month_value")]
+    pub fn get_month_with_leap(&self) -> isize {
+        self.get_month_value()
+    }
+
     fn get_new_moon(&self) -> f64 {
+        let year: isize = self.get_year();
+        let m: usize = self.get_index_in_year();
+        let mut cache: std::sync::MutexGuard<HashMap<isize, Vec<f64>>> =
+            NEW_MOON_CACHE.lock().unwrap();
+        let months: &mut Vec<f64> = cache.entry(year).or_insert_with(|| vec![f64::NAN; 13]);
+        if !months[m].is_nan() {
+            return months[m];
+        }
+        let v: f64 = self.calc_new_moon();
+        months[m] = v;
+        v
+    }
+
+    fn calc_new_moon(&self) -> f64 {
         let year: isize = self.get_year();
         // 冬至
         let dong_zhi_jd: f64 = SolarTerm::from_index(year, 0).get_cursory_julian_day();
@@ -387,19 +408,19 @@ impl LunarMonth {
     }
 
     pub fn get_week_count(&self, start: usize) -> usize {
-        ((self.index_of(
+        (self.index_of(
             (self.get_first_julian_day().get_week().get_index() as isize) - (start as isize),
             7,
-        ) + self.get_day_count()) as f64
-            / 7.0)
-            .ceil() as usize
+        ) + self.get_day_count()
+            + 6)
+            / 7
     }
 
     pub fn get_days(&self) -> Vec<LunarDay> {
         let mut l: Vec<LunarDay> = Vec::new();
         let size: usize = self.get_day_count();
         let y: isize = self.get_year();
-        let m: isize = self.get_month_with_leap();
+        let m: isize = self.get_month_value();
         for i in 0..size {
             l.push(LunarDay::from_ymd(y, m, i + 1));
         }
@@ -407,14 +428,14 @@ impl LunarMonth {
     }
 
     pub fn get_first_day(&self) -> LunarDay {
-        LunarDay::from_ymd(self.get_year(), self.get_month_with_leap(), 1)
+        LunarDay::from_ymd(self.get_year(), self.get_month_value(), 1)
     }
 
     pub fn get_weeks(&self, start: usize) -> Vec<LunarWeek> {
         let mut l: Vec<LunarWeek> = Vec::new();
         let size: usize = self.get_week_count(start);
         let y: isize = self.get_year();
-        let m: isize = self.get_month_with_leap();
+        let m: isize = self.get_month_value();
         for i in 0..size {
             l.push(LunarWeek::from_ym(y, m, i, start));
         }
@@ -426,12 +447,7 @@ impl LunarMonth {
     }
 
     pub fn get_jupiter_direction(&self) -> Direction {
-        let sixty_cycle: SixtyCycle = self.get_sixty_cycle();
-        let n: isize = [7, -1, 1, 3][sixty_cycle.get_earth_branch().next(-2).get_index() % 4];
-        match n {
-            -1 => sixty_cycle.get_heaven_stem().get_direction(),
-            _ => Direction::from_index(n),
-        }
+        Direction::month_jupiter(self.get_sixty_cycle())
     }
 
     /// 九星
@@ -471,8 +487,7 @@ impl Display for LunarMonth {
 
 impl PartialEq for LunarMonth {
     fn eq(&self, other: &Self) -> bool {
-        self.get_year() == other.get_year()
-            && self.get_month_with_leap() == other.get_month_with_leap()
+        self.get_year() == other.get_year() && self.get_month_value() == other.get_month_value()
     }
 }
 
@@ -606,12 +621,7 @@ impl Tyme for LunarWeek {
                 d += m.get_week_count(start_index) as isize;
             }
         }
-        Self::from_ym(
-            m.get_year(),
-            m.get_month_with_leap(),
-            d as usize,
-            start_index,
-        )
+        Self::from_ym(m.get_year(), m.get_month_value(), d as usize, start_index)
     }
 }
 
@@ -823,20 +833,19 @@ impl LunarDay {
 
     /// 太岁方位
     pub fn get_jupiter_direction(&self) -> Direction {
-        let index: isize = self.get_sixty_cycle().get_index() as isize;
-        if index % 12 < 6 {
-            return Element::from_index(index / 12).get_direction();
-        }
-        self.get_lunar_month()
-            .get_lunar_year()
-            .get_jupiter_direction()
+        Direction::day_jupiter(
+            self.get_lunar_month()
+                .get_lunar_year()
+                .get_jupiter_direction(),
+            self.get_sixty_cycle(),
+        )
     }
 
     /// 月相第几天
     pub fn get_phase_day(&self) -> PhaseDay {
         let today: SolarDay = self.get_solar_day();
         let m: LunarMonth = self.get_lunar_month().next(1);
-        let mut p: Phase = Phase::from_index(m.get_year(), m.get_month_with_leap(), 0);
+        let mut p: Phase = Phase::from_index(m.get_year(), m.get_month_value(), 0);
         let mut d: SolarDay = p.get_solar_day();
         while d.is_after(today) {
             p = p.next(-1);
@@ -894,10 +903,7 @@ impl LunarDay {
 
     /// 二十八宿
     pub fn get_twenty_eight_star(&self) -> TwentyEightStar {
-        TwentyEightStar::from_index(
-            [10, 18, 26, 6, 14, 22, 2][self.get_solar_day().get_week().get_index()],
-        )
-        .next(-7 * self.get_sixty_cycle().get_earth_branch().get_index() as isize)
+        TwentyEightStar::from_day(self.get_sixty_cycle(), self.get_solar_day().get_week())
     }
 
     /// 逐日胎神
@@ -1160,15 +1166,9 @@ impl LunarHour {
     }
 
     pub fn get_twelve_star(&self) -> TwelveStar {
-        TwelveStar::from_index(
-            self.get_sixty_cycle().get_earth_branch().get_index() as isize
-                + (8 - self
-                    .get_sixty_cycle_hour()
-                    .get_day()
-                    .get_earth_branch()
-                    .get_index() as isize
-                    % 6)
-                    * 2,
+        TwelveStar::from_hour(
+            self.get_sixty_cycle_hour().get_day(),
+            self.get_sixty_cycle(),
         )
     }
 

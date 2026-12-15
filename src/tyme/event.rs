@@ -2,6 +2,7 @@ use crate::tyme::enums::EventType;
 use crate::tyme::lunar::LunarDay;
 use crate::tyme::lunar::LunarMonth;
 use crate::tyme::solar::{SolarDay, SolarMonth, SolarTerm};
+use crate::tyme::unit::MonthUnit;
 use crate::tyme::{AbstractCulture, Culture, Tyme};
 use lazy_static::lazy_static;
 use regex::Regex;
@@ -70,14 +71,23 @@ impl Event {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        let reg: Regex = Regex::new(format!("{}({})", EVENT_MANAGER_REGEX, name).as_str()).unwrap();
-        if let Some(caps) = reg.captures(EVENT_MANAGER_DATA.lock().unwrap().as_str()) {
-            let data: String = caps.get(1).unwrap().as_str().to_string();
-            return Some(Self {
-                parent: AbstractCulture::new(),
-                name: name.to_string(),
-                data,
-            });
+        let reg: Regex = Regex::new(
+            format!("{}({})", EVENT_MANAGER_REGEX, regex::escape(name).as_str()).as_str(),
+        )
+        .unwrap();
+        let guard: MutexGuard<String> = EVENT_MANAGER_DATA.lock().unwrap();
+        let s: &str = guard.as_str();
+        for caps in reg.captures_iter(s) {
+            let m = caps.get(0).unwrap();
+            let end: usize = m.end();
+            if end == s.len() || s.as_bytes()[end] == b'@' {
+                let data: String = caps.get(1).unwrap().as_str().to_string();
+                return Some(Self {
+                    parent: AbstractCulture::new(),
+                    name: name.to_string(),
+                    data,
+                });
+            }
         }
         None
     }
@@ -103,14 +113,14 @@ impl Event {
         self.get_char_index(index) as isize - 31
     }
 
-    pub fn get_month(&self, year: isize) -> (isize, isize) {
+    pub fn get_month(&self, year: isize) -> MonthUnit {
         let mut y: isize = year;
         let mut m: isize = self.get_value(2);
         if m > 12 {
             m = 1;
             y += 1;
         }
-        (y, m)
+        MonthUnit::new(y, m)
     }
 
     pub fn get_type(&self) -> EventType {
@@ -128,15 +138,21 @@ impl Event {
 
     pub fn all() -> Vec<Event> {
         let mut l: Vec<Self> = Vec::new();
-        let reg: Regex = Regex::new(format!("{}(.[^@]+)", EVENT_MANAGER_REGEX).as_str()).unwrap();
-        for caps in reg.captures_iter(EVENT_MANAGER_DATA.lock().unwrap().as_str()) {
-            let data: String = caps.get(1).unwrap().as_str().to_string();
-            let name: String = caps.get(2).unwrap().as_str().to_string();
-            l.push(Self {
-                parent: AbstractCulture::new(),
-                name,
-                data,
-            });
+        let reg: Regex = Regex::new(format!("{}([^@]+)", EVENT_MANAGER_REGEX).as_str()).unwrap();
+        let guard: MutexGuard<String> = EVENT_MANAGER_DATA.lock().unwrap();
+        let s: &str = guard.as_str();
+        for caps in reg.captures_iter(s) {
+            let m = caps.get(0).unwrap();
+            let end: usize = m.end();
+            if end == s.len() || s.as_bytes()[end] == b'@' {
+                let data: String = caps.get(1).unwrap().as_str().to_string();
+                let name: String = caps.get(2).unwrap().as_str().to_string();
+                l.push(Self {
+                    parent: AbstractCulture::new(),
+                    name,
+                    data,
+                });
+            }
         }
         l
     }
@@ -175,9 +191,9 @@ impl Event {
     }
 
     fn get_solar_day_by_solar_day(&self, year: isize) -> Option<SolarDay> {
-        let month: (isize, isize) = self.get_month(year);
-        let y: isize = month.0;
-        let m: usize = month.1 as usize;
+        let month: MonthUnit = self.get_month(year);
+        let y: isize = month.get_year();
+        let m: usize = month.get_month() as usize;
         let d: usize = self.get_value(3) as usize;
         let delay: isize = self.get_value(4);
         let last_day: usize = SolarMonth::from_ym(y, m).get_day_count();
@@ -185,7 +201,11 @@ impl Event {
             if 0 == delay {
                 return None;
             } else if delay < 0 {
-                return Some(SolarDay::from_ymd(y, m, (d as isize + delay) as usize));
+                let day: isize = d as isize + delay;
+                if day > 0 && day <= last_day as isize {
+                    return Some(SolarDay::from_ymd(y, m, day as usize));
+                }
+                return None;
             }
             return Some(SolarDay::from_ymd(y, m, last_day).next(delay));
         }
@@ -193,9 +213,9 @@ impl Event {
     }
 
     fn get_solar_day_by_lunar_day(&self, year: isize) -> Option<SolarDay> {
-        let month: (isize, isize) = self.get_month(year);
-        let y: isize = month.0;
-        let m: isize = month.1;
+        let month: MonthUnit = self.get_month(year);
+        let y: isize = month.get_year();
+        let m: isize = month.get_month();
         let d: usize = self.get_value(3) as usize;
         let delay: isize = self.get_value(4);
         let last_day: usize = LunarMonth::from_ym(y, m).get_day_count();
@@ -203,9 +223,11 @@ impl Event {
             if 0 == delay {
                 return None;
             } else if delay < 0 {
-                return Some(
-                    LunarDay::from_ymd(y, m, (d as isize + delay) as usize).get_solar_day(),
-                );
+                let day: isize = d as isize + delay;
+                if day > 0 && day <= last_day as isize {
+                    return Some(LunarDay::from_ymd(y, m, day as usize).get_solar_day());
+                }
+                return None;
             }
             return Some(
                 LunarDay::from_ymd(y, m, last_day)
@@ -407,18 +429,45 @@ pub struct EventManager {}
 
 impl EventManager {
     pub fn remove(name: &str) {
-        let reg: Regex = Regex::new(format!("{}{}", EVENT_MANAGER_REGEX, name).as_str()).unwrap();
+        let reg: Regex =
+            Regex::new(format!("{}{}", EVENT_MANAGER_REGEX, regex::escape(name).as_str()).as_str())
+                .unwrap();
         let mut s: MutexGuard<String> = EVENT_MANAGER_DATA.lock().unwrap();
         let str: &str = s.as_str();
-        *s = reg.replace_all(str, "").to_string();
+        let mut r: String = String::new();
+        let mut last: usize = 0;
+        for m in reg.find_iter(str) {
+            let end: usize = m.end();
+            if end == str.len() || str.as_bytes()[end] == b'@' {
+                r.push_str(&str[last..m.start()]);
+                last = end;
+            }
+        }
+        r.push_str(&str[last..]);
+        *s = r;
     }
 
     fn save_or_update(name: &str, data: &str) {
-        let reg: Regex = Regex::new(format!("{}{}", EVENT_MANAGER_REGEX, name).as_str()).unwrap();
+        let reg: Regex =
+            Regex::new(format!("{}{}", EVENT_MANAGER_REGEX, regex::escape(name).as_str()).as_str())
+                .unwrap();
         let mut s: MutexGuard<String> = EVENT_MANAGER_DATA.lock().unwrap();
         let str: &str = s.as_str();
-        if reg.is_match(str) {
-            *s = reg.replace_all(str, data).to_string();
+        let mut r: String = String::new();
+        let mut last: usize = 0;
+        let mut found: bool = false;
+        for m in reg.find_iter(str) {
+            let end: usize = m.end();
+            if end == str.len() || str.as_bytes()[end] == b'@' {
+                r.push_str(&str[last..m.start()]);
+                r.push_str(data);
+                last = end;
+                found = true;
+            }
+        }
+        if found {
+            r.push_str(&str[last..]);
+            *s = r;
         } else {
             *s = str.to_owned() + data;
         }

@@ -774,11 +774,7 @@ impl SixtyCycleMonth {
     }
 
     pub fn get_jupiter_direction(&self) -> Direction {
-        let n: isize = [7, -1, 1, 3][self.month.get_earth_branch().next(-2).get_index() % 4];
-        match n {
-            -1 => self.month.get_heaven_stem().get_direction(),
-            _ => Direction::from_index(n),
-        }
+        Direction::month_jupiter(self.month.clone())
     }
 
     /// 九星
@@ -886,27 +882,20 @@ impl SixtyCycleDay {
 
     /// 太岁方位
     pub fn get_jupiter_direction(&self) -> Direction {
-        let index: isize = self.day.get_index() as isize;
-        if index % 12 < 6 {
-            return Element::from_index(index / 12).get_direction();
-        }
-        self.month.get_sixty_cycle_year().get_jupiter_direction()
+        Direction::day_jupiter(
+            self.month.get_sixty_cycle_year().get_jupiter_direction(),
+            self.day.clone(),
+        )
     }
 
     /// 黄道黑道十二神
     pub fn get_twelve_star(&self) -> TwelveStar {
-        TwelveStar::from_index(
-            self.day.get_earth_branch().get_index() as isize
-                + (8 - self.get_month().get_earth_branch().get_index() as isize % 6) * 2,
-        )
+        TwelveStar::from_day(self.get_month(), self.day.clone())
     }
 
     /// 二十八宿
     pub fn get_twenty_eight_star(&self) -> TwentyEightStar {
-        TwentyEightStar::from_index(
-            [10, 18, 26, 6, 14, 22, 2][self.solar_day.get_week().get_index()],
-        )
-        .next(-7 * self.day.get_earth_branch().get_index() as isize)
+        TwentyEightStar::from_day(self.day.clone(), self.solar_day.get_week())
     }
 
     /// 逐日胎神
@@ -1009,11 +998,10 @@ impl SixtyCycleHour {
         let term: SolarTerm = solar_time.get_term();
         let mut index: isize = term.get_index() as isize - 3;
         if index < 0
-            && term.get_julian_day().get_solar_time().is_after(
-                SolarTerm::from_index(solar_year, 3)
-                    .get_julian_day()
-                    .get_solar_time(),
-            )
+            && term
+                .get_julian_day()
+                .get_solar_time()
+                .is_after(spring_solar_time.clone())
         {
             index += 24;
         }
@@ -1096,10 +1084,7 @@ impl SixtyCycleHour {
     }
 
     pub fn get_twelve_star(&self) -> TwelveStar {
-        TwelveStar::from_index(
-            self.hour.get_earth_branch().get_index() as isize
-                + (8 - self.get_day().get_earth_branch().get_index() as isize % 6) * 2,
-        )
+        TwelveStar::from_hour(self.get_day(), self.hour.clone())
     }
 
     pub fn get_recommends(&self) -> Vec<Taboo> {

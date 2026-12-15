@@ -1,4 +1,5 @@
 use crate::tyme::culture::Luck;
+use crate::tyme::sixtycycle::SixtyCycle;
 use crate::tyme::{Culture, LoopTyme, Tyme};
 use std::fmt::{Display, Formatter};
 use std::ops::{Deref, DerefMut};
@@ -154,6 +155,21 @@ impl TwelveStar {
 
     pub fn get_ecliptic(&self) -> Ecliptic {
         Ecliptic::from_index([0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1][self.get_index()])
+    }
+
+    fn from_sixty_cycle(parent: SixtyCycle, base: SixtyCycle) -> Self {
+        Self::from_index(
+            base.get_earth_branch().get_index() as isize
+                + (8 - parent.get_earth_branch().get_index() as isize % 6) * 2,
+        )
+    }
+
+    pub fn from_day(month: SixtyCycle, day: SixtyCycle) -> Self {
+        Self::from_sixty_cycle(month, day)
+    }
+
+    pub fn from_hour(day: SixtyCycle, hour: SixtyCycle) -> Self {
+        Self::from_sixty_cycle(day, hour)
     }
 }
 

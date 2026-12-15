@@ -1,5 +1,6 @@
 use crate::tyme::culture::Week;
 use crate::tyme::solar::{SolarDay, SolarTime};
+use crate::tyme::unit::SecondUnit;
 use crate::tyme::{Culture, Tyme};
 use std::fmt::{Display, Formatter};
 
@@ -70,10 +71,25 @@ impl JulianDay {
     }
 
     pub fn get_solar_day(&self) -> SolarDay {
-        self.get_solar_time().get_solar_day()
+        let u: SecondUnit = self.get_second_unit(false);
+        SolarDay::from_ymd(u.get_year(), u.get_month() as usize, u.get_day() as usize)
     }
 
     pub fn get_solar_time(&self) -> SolarTime {
+        let u: SecondUnit = self.get_second_unit(true);
+        let year: isize = u.get_year();
+        let month: usize = u.get_month() as usize;
+        let day: usize = u.get_day() as usize;
+        let hour: usize = u.get_hour();
+        let minute: usize = u.get_minute();
+        let second: usize = u.get_second();
+        if second < 60 {
+            return SolarTime::from_ymd_hms(year, month, day, hour, minute, second);
+        }
+        SolarTime::from_ymd_hms(year, month, day, hour, minute, second - 60).next(60)
+    }
+
+    fn get_second_unit(&self, with_time: bool) -> SecondUnit {
         let mut d: isize = (self.day + 0.5) as isize;
         let mut f: f64 = self.day + 0.5 - (d as f64);
 
@@ -94,35 +110,22 @@ impl JulianDay {
         }
         month -= 1;
         year -= 4715;
-        f *= 24.0;
-        let hour: isize = f as isize;
+        let mut hour: usize = 0;
+        let mut minute: usize = 0;
+        let mut second: usize = 0;
+        if with_time {
+            f *= 24.0;
+            hour = f as usize;
 
-        f -= hour as f64;
-        f *= 60.0;
-        let minute: isize = f as isize;
+            f -= hour as f64;
+            f *= 60.0;
+            minute = f as usize;
 
-        f -= minute as f64;
-        f *= 60.0;
-        let second: isize = f.round() as isize;
-        if second < 60 {
-            return SolarTime::from_ymd_hms(
-                year,
-                month as usize,
-                day as usize,
-                hour as usize,
-                minute as usize,
-                second as usize,
-            );
+            f -= minute as f64;
+            f *= 60.0;
+            second = f.round() as usize;
         }
-        SolarTime::from_ymd_hms(
-            year,
-            month as usize,
-            day as usize,
-            hour as usize,
-            minute as usize,
-            second as usize - 60,
-        )
-        .next(60)
+        SecondUnit::new(year, month, day, hour, minute, second)
     }
 
     /// 儒略日相减

@@ -318,6 +318,22 @@ impl Direction {
     pub fn get_element(&self) -> Element {
         Element::from_index([4, 2, 0, 0, 2, 3, 3, 2, 1][self.get_index()])
     }
+
+    pub fn month_jupiter(month: SixtyCycle) -> Direction {
+        let n: isize = [7, -1, 1, 3][month.get_earth_branch().next(-2).get_index() % 4];
+        match n {
+            -1 => month.get_heaven_stem().get_direction(),
+            _ => Direction::from_index(n),
+        }
+    }
+
+    pub fn day_jupiter(year_jupiter: Direction, day: SixtyCycle) -> Direction {
+        let index: isize = day.get_index() as isize;
+        if index % 12 < 6 {
+            return Element::from_index(index / 12).get_direction();
+        }
+        year_jupiter
+    }
 }
 
 impl Display for Direction {
@@ -990,7 +1006,7 @@ impl Tyme for Phase {
         }
         Self::from_index(
             m.get_year(),
-            m.get_month_with_leap(),
+            m.get_month_value(),
             self.parent.next_index(n) as isize,
         )
     }
@@ -1012,7 +1028,7 @@ impl Phase {
                 index,
             ),
             lunar_year: m.get_year(),
-            lunar_month: m.get_month_with_leap(),
+            lunar_month: m.get_month_value(),
         }
     }
 

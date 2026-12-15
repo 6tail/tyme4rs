@@ -1,5 +1,6 @@
 use crate::tyme::culture::star::seven::SevenStar;
-use crate::tyme::culture::{Animal, Land, Luck, Zone};
+use crate::tyme::culture::{Animal, Land, Luck, Week, Zone};
+use crate::tyme::sixtycycle::SixtyCycle;
 use crate::tyme::{Culture, LoopTyme, Tyme};
 use std::fmt::{Display, Formatter};
 use std::ops::{Deref, DerefMut};
@@ -93,6 +94,12 @@ impl TwentyEightStar {
             [
                 0, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0,
             ][self.get_index()],
+        )
+    }
+
+    pub fn from_day(day: SixtyCycle, week: Week) -> Self {
+        Self::from_index(
+            10 + 8 * week.get_index() as isize - 7 * day.get_earth_branch().get_index() as isize,
         )
     }
 }

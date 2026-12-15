@@ -604,15 +604,15 @@ impl SolarMonth {
     /// let count: usize = month.get_week_count(0);
     /// ```
     pub fn get_week_count(&self, start: usize) -> usize {
-        ((self.index_of(
+        (self.index_of(
             SolarDay::from_ymd(self.get_year(), self.get_month(), 1)
                 .get_week()
                 .get_index() as isize
                 - start as isize,
             7,
-        ) + self.get_day_count()) as f64
-            / 7f64)
-            .ceil() as usize
+        ) + self.get_day_count()
+            + 6)
+            / 7
     }
 
     /// 公历季度
@@ -670,6 +670,15 @@ impl SolarMonth {
     pub fn get_days(&self) -> Vec<SolarDay> {
         let y: isize = self.get_year();
         let mut l: Vec<SolarDay> = Vec::new();
+        if 1582 == y && 10 == self.get_month() {
+            for i in 1..5 {
+                l.push(SolarDay::from_ymd(y, self.get_month(), i));
+            }
+            for i in 15..32 {
+                l.push(SolarDay::from_ymd(y, self.get_month(), i));
+            }
+            return l;
+        }
         for i in 1..self.get_day_count() + 1 {
             l.push(SolarDay::from_ymd(y, self.get_month(), i));
         }
@@ -1129,7 +1138,7 @@ impl SolarDay {
             m = m.next(-1);
             days += m.get_day_count() as isize;
         }
-        LunarDay::from_ymd(m.get_year(), m.get_month_with_leap(), (days + 1) as usize)
+        LunarDay::from_ymd(m.get_year(), m.get_month_value(), (days + 1) as usize)
     }
 
     /// 星座
@@ -1350,7 +1359,7 @@ impl SolarDay {
     /// 月相第几天
     pub fn get_phase_day(&self) -> PhaseDay {
         let month: LunarMonth = self.get_lunar_day().get_lunar_month().next(1);
-        let mut p: Phase = Phase::from_index(month.get_year(), month.get_month_with_leap(), 0);
+        let mut p: Phase = Phase::from_index(month.get_year(), month.get_month_value(), 0);
         let mut d: SolarDay = p.get_solar_day();
         while d.is_after(*self) {
             p = p.next(-1);
@@ -1648,7 +1657,7 @@ impl SolarTime {
             .get_lunar_day()
             .get_lunar_month()
             .next(1);
-        let mut p: Phase = Phase::from_index(month.get_year(), month.get_month_with_leap(), 0);
+        let mut p: Phase = Phase::from_index(month.get_year(), month.get_month_value(), 0);
         while p.get_solar_time().is_after(*self) {
             p = p.next(-1);
         }

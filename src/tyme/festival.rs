@@ -5,7 +5,7 @@ use crate::tyme::enums::EventType;
 use crate::tyme::event::Event;
 use crate::tyme::lunar::LunarDay;
 use crate::tyme::solar::{SolarDay, SolarTerm, SolarTermDay};
-use crate::tyme::unit::DayUnit;
+use crate::tyme::unit::{DayUnit, MonthUnit};
 use crate::tyme::{AbstractTyme, Culture, Tyme};
 
 /// 节日抽象
@@ -56,6 +56,20 @@ impl AbstractFestival {
 
     pub fn get_day(&self) -> DayUnit {
         self.day
+    }
+
+    pub fn build_event(names: &[&str], data: &str, index: usize) -> Option<Event> {
+        if index >= names.len() {
+            return None;
+        }
+        let start: usize = index * 8;
+        match Event::new(
+            names[index],
+            format!("@{}", &data[start..start + 8]).as_str(),
+        ) {
+            Ok(e) => Some(e),
+            _ => None,
+        }
     }
 }
 
@@ -131,13 +145,15 @@ impl SolarFestival {
 
     pub fn from_ymd(year: isize, month: usize, day: usize) -> Option<Self> {
         let d: SolarDay = SolarDay::from_ymd(year, month, day);
-        for (i, name) in SOLAR_FESTIVAL_NAMES.iter().enumerate() {
-            let start: usize = i * 8;
-            let e: Event = Event::new(
-                name,
-                format!("@{}", &SOLAR_FESTIVAL_DATA[start..start + 8]).as_str(),
-            )
-            .unwrap();
+        for i in 0..SOLAR_FESTIVAL_NAMES.len() {
+            let e: Event = match AbstractFestival::build_event(
+                &SOLAR_FESTIVAL_NAMES,
+                SOLAR_FESTIVAL_DATA,
+                i,
+            ) {
+                Some(e) => e,
+                None => continue,
+            };
             let m: usize = e.get_value(2) as usize;
             let day: usize = e.get_value(3) as usize;
             if d.get_year() >= e.get_start_year() && d.get_month() == m && d.get_day() == day {
@@ -151,12 +167,8 @@ impl SolarFestival {
         if index >= SOLAR_FESTIVAL_NAMES.len() {
             return None;
         }
-        let start: usize = index * 8;
-        let e: Event = Event::new(
-            SOLAR_FESTIVAL_NAMES[index],
-            format!("@{}", &SOLAR_FESTIVAL_DATA[start..start + 8]).as_str(),
-        )
-        .unwrap();
+        let e: Event =
+            AbstractFestival::build_event(&SOLAR_FESTIVAL_NAMES, SOLAR_FESTIVAL_DATA, index)?;
         if year < e.get_start_year() {
             return None;
         }
@@ -255,13 +267,15 @@ impl LunarFestival {
 
     pub fn from_ymd(year: isize, month: isize, day: usize) -> Option<Self> {
         let d: LunarDay = LunarDay::from_ymd(year, month, day);
-        for (i, name) in LUNAR_FESTIVAL_NAMES.iter().enumerate() {
-            let start: usize = i * 8;
-            let e: Event = Event::new(
-                name,
-                format!("@{}", &LUNAR_FESTIVAL_DATA[start..start + 8]).as_str(),
-            )
-            .unwrap();
+        for i in 0..LUNAR_FESTIVAL_NAMES.len() {
+            let e: Event = match AbstractFestival::build_event(
+                &LUNAR_FESTIVAL_NAMES,
+                LUNAR_FESTIVAL_DATA,
+                i,
+            ) {
+                Some(e) => e,
+                None => continue,
+            };
             match e.get_type() {
                 EventType::LunarDay => {
                     let offset: isize = e.get_value(5);
@@ -271,10 +285,10 @@ impl LunarFestival {
                             return Some(LunarFestival::new(i, e, d));
                         }
                     } else {
-                        let m: (isize, isize) = e.get_month(d.get_year());
+                        let m: MonthUnit = e.get_month(d.get_year());
                         let next: LunarDay = d.next(-offset);
-                        if next.get_year() == m.0
-                            && next.get_month() == m.1
+                        if next.get_year() == m.get_year()
+                            && next.get_month() == m.get_month()
                             && next.get_day() == e.get_value(3) as usize
                         {
                             return Some(LunarFestival::new(i, e, d));
@@ -299,16 +313,13 @@ impl LunarFestival {
         if index >= LUNAR_FESTIVAL_NAMES.len() {
             return None;
         }
-        let start: usize = index * 8;
-        let e: Event = Event::new(
-            LUNAR_FESTIVAL_NAMES[index],
-            format!("@{}", &LUNAR_FESTIVAL_DATA[start..start + 8]).as_str(),
-        )
-        .unwrap();
+        let e: Event =
+            AbstractFestival::build_event(&LUNAR_FESTIVAL_NAMES, LUNAR_FESTIVAL_DATA, index)?;
         match e.get_type() {
             EventType::LunarDay => {
-                let m: (isize, isize) = e.get_month(year);
-                let mut d: LunarDay = LunarDay::from_ymd(m.0, m.1, e.get_value(3) as usize);
+                let m: MonthUnit = e.get_month(year);
+                let mut d: LunarDay =
+                    LunarDay::from_ymd(m.get_year(), m.get_month(), e.get_value(3) as usize);
                 let offset: isize = e.get_value(5);
                 if 0 != offset {
                     d = d.next(offset);

@@ -1,4 +1,5 @@
-use crate::tyme::culture::{Element, Zodiac, ELEMENT_NAMES, ZODIAC_NAMES};
+use crate::tyme::culture::{Element, Week, Zodiac, ELEMENT_NAMES, ZODIAC_NAMES};
+use crate::tyme::lunar::LUNAR_DAY_NAMES;
 use crate::tyme::sixtycycle::SixtyCycle;
 use crate::tyme::solar::{SolarDay, SolarYear};
 use crate::tyme::unit::{DayUnit, MonthUnit};
@@ -455,11 +456,16 @@ impl RabByungMonth {
     }
 
     /// 带闰信息的月份 (负数为闰月)
-    pub fn get_month_with_leap(&self) -> isize {
+    pub fn get_month_value(&self) -> isize {
         match self.leap {
             false => self.get_month() as isize,
             _ => -(self.get_month() as isize),
         }
+    }
+
+    #[deprecated(note = "use get_month_value")]
+    pub fn get_month_with_leap(&self) -> isize {
+        self.get_month_value()
     }
 
     /// 在年中的索引 (0-12)
@@ -559,7 +565,7 @@ impl RabByungMonth {
 
     /// 首日
     pub fn get_first_day(&self) -> RabByungDay {
-        RabByungDay::new(self.get_year(), self.get_month_with_leap(), 1).unwrap()
+        RabByungDay::new(self.get_year(), self.get_month_value(), 1).unwrap()
     }
 
     pub fn get_days(&self) -> Vec<RabByungDay> {
@@ -567,7 +573,7 @@ impl RabByungMonth {
         let miss_days: Vec<isize> = self.get_miss_days();
         let leap_days: Vec<isize> = self.get_leap_days();
         let y: isize = self.get_year();
-        let m: isize = self.get_month_with_leap();
+        let m: isize = self.get_month_value();
         for i in 1..31 {
             if miss_days.contains(&i) {
                 continue;
@@ -589,8 +595,7 @@ impl Display for RabByungMonth {
 
 impl PartialEq for RabByungMonth {
     fn eq(&self, other: &Self) -> bool {
-        self.get_year() == other.get_year()
-            && self.get_month_with_leap() == other.get_month_with_leap()
+        self.get_year() == other.get_year() && self.get_month_value() == other.get_month_value()
     }
 }
 
@@ -620,7 +625,7 @@ impl DerefMut for RabByungDay {
 
 impl Culture for RabByungDay {
     fn get_name(&self) -> String {
-        let name: &str = Self::NAMES[self.get_day() - 1];
+        let name: &str = LUNAR_DAY_NAMES[self.get_day() - 1];
         if self.leap {
             format!("闰{}", name)
         } else {
@@ -630,12 +635,6 @@ impl Culture for RabByungDay {
 }
 
 impl RabByungDay {
-    const NAMES: [&'static str; 30] = [
-        "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十", "十一",
-        "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十", "廿一", "廿二",
-        "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十",
-    ];
-
     /// 创建藏历日
     pub fn new(year: isize, month: isize, day: isize) -> Result<Self, String> {
         Self::validate(year, month, day)?;
@@ -693,7 +692,7 @@ impl RabByungDay {
                 }
             }
         }
-        Self::new(m.get_year(), m.get_month_with_leap(), day)
+        Self::new(m.get_year(), m.get_month_value(), day)
     }
 
     pub fn get_rab_byung_month(&self) -> RabByungMonth {
@@ -725,6 +724,10 @@ impl RabByungDay {
     }
 
     /// 转换为公历日
+    pub fn get_week(&self) -> Week {
+        self.get_solar_day().get_week()
+    }
+
     pub fn get_solar_day(&self) -> SolarDay {
         let mut m: RabByungMonth = RabByungMonth::from_ym(1950, 12).unwrap();
         let cm: RabByungMonth = self.get_rab_byung_month();

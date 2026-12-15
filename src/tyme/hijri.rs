@@ -1,3 +1,4 @@
+use crate::tyme::culture::Week;
 use crate::tyme::jd::JulianDay;
 use crate::tyme::solar::SolarDay;
 use crate::tyme::unit::{DayUnit, MonthUnit, YearUnit};
@@ -319,6 +320,10 @@ impl HijriDay {
     }
 
     /// 儒略日
+    pub fn get_week(&self) -> Week {
+        self.get_julian_day().get_week()
+    }
+
     pub fn get_julian_day(&self) -> JulianDay {
         let y: isize = self.get_year();
         let m: isize = self.get_month() as isize;
