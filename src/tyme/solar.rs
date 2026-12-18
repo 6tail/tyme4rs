@@ -1591,9 +1591,17 @@ impl SolarTime {
     /// let term: SolarTerm = SolarTime::from_ymd_hms(2023, 12, 7, 13, 20, 0).get_term();
     /// ```
     pub fn get_term(&self) -> SolarTerm {
-        let mut term: SolarTerm = self.get_solar_day().get_term();
-        if self.is_before(term.get_julian_day().get_solar_time()) {
-            term = term.next(-1);
+        let term: SolarTerm = self.get_solar_day().get_term();
+        let precise: JulianDay = term.get_julian_day();
+        if self.is_before(precise.get_solar_time()) {
+            return term.next(-1);
+        }
+        let current: f64 = self.get_julian_day().get_day();
+        if current >= precise.get_day() + 14.0 {
+            let next: SolarTerm = term.next(1);
+            if current >= next.get_julian_day().get_day() {
+                return next;
+            }
         }
         term
     }
@@ -2606,6 +2614,19 @@ mod tests {
                 .get_julian_day()
                 .get_solar_time()
                 .to_string()
+        );
+    }
+
+    #[test]
+    fn test75() {
+        let time: SolarTime = SolarTime::from_ymd_hms(1883, 10, 8, 23, 30, 0);
+        assert_eq!("寒露", time.get_term().get_name());
+        assert_eq!(
+            "壬戌",
+            time.get_lunar_hour()
+                .get_eight_char()
+                .get_month()
+                .get_name()
         );
     }
 }
